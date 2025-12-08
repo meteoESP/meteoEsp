@@ -1,263 +1,283 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-   <meta charset="UTF-8">
-   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-   <title>STAZIONE METEO ITIS E.FERMI</title>
-   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
-   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-   <style>
-       /* --- RESET E BASE --- */
-       * { box-sizing: border-box; }
-       body {
-           font-family: 'Poppins', sans-serif;
-           background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-           text-align: center;
-           padding: 30px;
-           min-height: 100vh;
-           display: flex;
-           flex-direction: column;
-           justify-content: center;
-           align-items: center; /* Centra tutto orizzontalmente */
-           margin: 0;
-       }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STAZIONE METEO ITIS E.FERMI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        /* --- RESET E BASE --- */
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            text-align: center;
+            padding: 30px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+        }
 
+        h2 {
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 40px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
 
-       h2 {
-           color: #333;
-           font-weight: 600;
-           margin-bottom: 40px;
-           letter-spacing: 1px;
-           text-transform: uppercase;
-       }
+        /* --- LAYOUT DASHBOARD --- */
+        .dashboard {
+            display: flex;
+            gap: 25px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 40px;
+            max-width: 1200px;
+        }
 
+        /* --- DESIGN STANDARD DELLE CARDS --- */
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px 20px;
+            border-radius: 20px;
+            width: 200px;
+            box-shadow: 0 10px 30px -5px rgba(0,0,0,0.15);
+            transition: all 0.3s ease;
+            position: relative;
+            border-top: 5px solid #ddd;
+        }
 
-       /* --- LAYOUT DASHBOARD --- */
-       .dashboard {
-           display: flex;
-           gap: 25px;
-           justify-content: center;
-           align-items: center; /* Allinea verticalmente al centro */
-           flex-wrap: wrap;
-           margin-bottom: 40px;
-           max-width: 1200px;
-       }
+        .card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 40px -10px rgba(0,0,0,0.2);
+        }
 
+        /* --- SPECIFICO PER LA PRESSIONE (BIG) --- */
+        .card.pres-card {
+            width: 340px;
+            padding: 40px 20px;
+            border-top-width: 8px;
+            order: 0;
+        }
 
-       /* --- DESIGN STANDARD DELLE CARDS --- */
-       .card {
-           background: rgba(255, 255, 255, 0.95);
-           padding: 30px 20px;
-           border-radius: 20px;
-           width: 200px; /* Dimensione standard */
-           box-shadow: 0 10px 30px -5px rgba(0,0,0,0.15);
-           transition: all 0.3s ease;
-           position: relative;
-           border-top: 5px solid #ddd;
-       }
+        /* --- COLORI GENERALI --- */
+        .card.temp-card { border-top-color: #ff7e5f; }
+        .card.temp-card .val { color: #ff5252; }
 
+        .card.hum-card { border-top-color: #00c6ff; }
+        .card.hum-card .val { color: #0072ff; }
 
-       .card:hover {
-           transform: translateY(-10px);
-           box-shadow: 0 20px 40px -10px rgba(0,0,0,0.2);
-       }
+        .card.pres-card { border-top-color: #23d5ab; }
+        .card.pres-card .val { color: #009688; }
 
+        /* --- NUOVI COLORI E STILI PER L'ARIA/FUMO (MQ-135) --- */
+        .card.air-card { border-top-color: #f7b731; } /* Giallo/Arancio per avviso */
+        .card.air-card .val { color: #eb5407; }
 
-       /* --- SPECIFICO PER LA PRESSIONE (BIG) --- */
-       .card.pres-card {
-           width: 340px; /* MOLTO PIÙ LARGA */
-           padding: 40px 20px; /* Più alta */
-           border-top-width: 8px; /* Bordo più spesso */
-           order: 0; /* Se vuoi spostarla, cambia questo numero (su mobile aiuta) */
-       }
+        /* Stile di Allarme: se il valore è alto (es. > 1500), viene aggiunta questa classe tramite JS */
+        .card.air-card.alert {
+            box-shadow: 0 0 40px rgba(255, 69, 0, 0.6); /* Ombra rossa pulsante */
+            animation: pulse 1s infinite alternate;
+        }
 
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.02); }
+        }
 
-       /* --- COLORI --- */
-       .card.temp-card { border-top-color: #ff7e5f; }
-       .card.temp-card .val { color: #ff5252; }
+        /* --- TESTI --- */
+        .lbl {
+            color: #888;
+            font-size: 0.85em;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 400;
+            display: block;
+            margin-bottom: 15px;
+        }
 
+        .val-container {
+            display: flex;
+            justify-content: center;
+            align-items: baseline;
+        }
 
-       .card.hum-card { border-top-color: #00c6ff; }
-       .card.hum-card .val { color: #0072ff; }
+        .val {
+            font-size: 3em;
+            font-weight: 600;
+            line-height: 1;
+        }
 
+        /* Testo Gigante specifico per la pressione */
+        .pres-card .val {
+            font-size: 4.5em;
+        }
 
-       .card.pres-card { border-top-color: #23d5ab; }
-       .card.pres-card .val { color: #009688; }
+        .unit {
+            font-size: 1.2em;
+            color: #aaa;
+            margin-left: 5px;
+            font-weight: 300;
+        }
 
-
-       /* --- TESTI --- */
-       .lbl {
-           color: #888;
-           font-size: 0.85em;
-           text-transform: uppercase;
-           letter-spacing: 1.5px;
-           font-weight: 400;
-           display: block;
-           margin-bottom: 15px;
-       }
-
-
-       .val-container {
-           display: flex;
-           justify-content: center;
-           align-items: baseline;
-       }
-
-
-       .val {
-           font-size: 3em;
-           font-weight: 600;
-           line-height: 1;
-       }
-
-
-       /* Testo Gigante specifico per la pressione */
-       .pres-card .val {
-           font-size: 4.5em; /* Numero ENORME */
-       }
-
-
-       .unit {
-           font-size: 1.2em;
-           color: #aaa;
-           margin-left: 5px;
-           font-weight: 300;
-       }
-
-
-       /* --- LOG DEBUG DISCRETO --- */
-       #debug {
-           background: rgba(30, 30, 30, 0.85);
-           color: #aaffaa;
-           padding: 10px;
-           text-align: left;
-           font-family: 'Courier New', monospace;
-           height: 60px;
-           font-size: 11px;
-           overflow-y: scroll;
-           border-radius: 10px;
-           max-width: 600px;
-           width: 90%;
-           border: 1px solid rgba(255,255,255,0.1);
-           scrollbar-width: thin;
-       }
-   </style>
+        /* --- LOG DEBUG DISCRETO --- */
+        #debug {
+            background: rgba(30, 30, 30, 0.85);
+            color: #aaffaa;
+            padding: 10px;
+            text-align: left;
+            font-family: 'Courier New', monospace;
+            height: 60px;
+            font-size: 11px;
+            overflow-y: scroll;
+            border-radius: 10px;
+            max-width: 600px;
+            width: 90%;
+            border: 1px solid rgba(255,255,255,0.1);
+            scrollbar-width: thin;
+        }
+    </style>
 </head>
 <body>
 
+    <h2>STAZIONE METEO ITIS E.FERMI</h2>
 
-   <h2>STAZIONE METEO ITIS E.FERMI</h2>
+    <div class="dashboard">
+        <div class="card temp-card">
+            <span class="lbl">Temperatura</span>
+            <div class="val-container">
+                <span id="temp" class="val">--</span> <span class="unit">°C</span>
+            </div>
+        </div>
 
+        <div class="card pres-card">
+            <span class="lbl">Pressione Atmosferica</span>
+            <div class="val-container">
+                <span id="pres" class="val">--</span> <span class="unit">hPa</span>
+            </div>
+        </div>
 
-   <div class="dashboard">
-       <div class="card temp-card">
-           <span class="lbl">Temperatura</span>
-           <div class="val-container">
-               <span id="temp" class="val">--</span> <span class="unit">°C</span>
-           </div>
-       </div>
-
-
-       <div class="card pres-card">
-           <span class="lbl">Pressione Atmosferica</span>
-           <div class="val-container">
-               <span id="pres" class="val">--</span> <span class="unit">hPa</span>
-           </div>
-       </div>
-
-
-       <div class="card hum-card">
-           <span class="lbl">Umidità</span>
-           <div class="val-container">
+        <div class="card hum-card">
+            <span class="lbl">Umidità</span>
+            <div class="val-container">
                 <span id="hum" class="val">--</span> <span class="unit">%</span>
-           </div>
-       </div>
-   </div>
+            </div>
+        </div>
 
+        <div class="card air-card">
+            <span class="lbl">Qualità Aria (Grezzo)</span>
+            <div class="val-container">
+                <span id="air" class="val">--</span> <span class="unit">ADC</span>
+            </div>
+        </div>
+    </div>
 
-   <div id="debug">Inizializzazione sistema grafico...</div>
+    <div id="debug">Inizializzazione sistema grafico...</div>
 
+    <script>
+        const brokerUrl = 'wss://test.mosquitto.org:8081';
+        // Ci iscriviamo a tutti i sub-topic di home/meteo
+        const topic = 'home/meteo/#';
 
-   <script>
-       const brokerUrl = 'wss://test.mosquitto.org:8081';
-       const topic = 'home/meteo/#';
+        function log(msg, color="white") {
+            const colorMap = { "white": "#eee", "red": "#ff6b6b", "yellow": "#feca57", "lime": "#00d2d3", "cyan": "#54a0ff" };
+            const finalColor = colorMap[color] || color;
+            const d = document.getElementById('debug');
+            d.innerHTML = `<div style="color:${finalColor}">> ${msg}</div>` + d.innerHTML;
+        }
 
+        function aggiornaUI(id, valore) {
+            const el = document.getElementById(id);
+            if(el) {
+                el.innerText = valore;
+                el.style.color = "#54a0ff";
+                // Flash di colore per indicare l'aggiornamento
+                setTimeout(() => el.style.color = "", 500);
+            } else {
+                log(`ERRORE: Elemento HTML '${id}' non trovato!`, "red");
+            }
+        }
 
-       function log(msg, color="white") {
-           const colorMap = { "white": "#eee", "red": "#ff6b6b", "yellow": "#feca57", "lime": "#00d2d3", "cyan": "#54a0ff" };
-           const finalColor = colorMap[color] || color;
-           const d = document.getElementById('debug');
-           d.innerHTML = `<div style="color:${finalColor}">> ${msg}</div>` + d.innerHTML;
-       }
+        log(`Connessione a ${brokerUrl}...`);
+        const client = mqtt.connect(brokerUrl);
 
+        client.on('connect', () => {
+            log("CONNESSO! Mi iscrivo ai topic...", "lime");
+            client.subscribe(topic);
+        });
 
-       function aggiornaUI(id, valore) {
-           const el = document.getElementById(id);
-           if(el) {
-               el.innerText = valore;
-               el.style.color = "#54a0ff";
-               setTimeout(() => el.style.color = "", 500);
-           } else {
-               log(`ERRORE: Elemento HTML '${id}' non trovato!`, "red");
-           }
-       }
+        client.on('error', (err) => {
+            log(`ERRORE DI CONNESSIONE: ${err.message}`, "red");
+            client.end();
+        });
 
+        client.on('message', (topicRx, message) => {
+            const msgStr = message.toString();
+            const topicLow = topicRx.toLowerCase();
 
-       log(`Connessione a ${brokerUrl}...`);
-       const client = mqtt.connect(brokerUrl);
+            log(`RICEVUTO [${topicRx}]: ${msgStr}`);
 
+            // 1. Tenta la lettura come JSON (se il payload è un oggetto)
+            if (msgStr.includes("{")) {
+                try {
+                    const json = JSON.parse(msgStr);
+                    if (json.temp) aggiornaUI("temp", json.temp);
+                    if (json.hum) aggiornaUI("hum", json.hum);
+                    if (json.pres) aggiornaUI("pres", json.pres);
+                    if (json.air) aggiornaUI("air", json.air); // Se pubblichi in JSON
+                    log("JSON processato.", "lime");
+                    return;
+                } catch(e) {}
+            }
 
-       client.on('connect', () => {
-           log("CONNESSO! Mi iscrivo ai topic...", "lime");
-           client.subscribe(topic);
-       });
+            // 2. Tenta la lettura come stringa numerica (come nel tuo codice ESP32)
+            const match = msgStr.match(/-?\d+(\.\d+)?/);
 
+            // Per tutti i valori, usiamo parseFloat per pulizia, poi arrotondiamo o tronchiamo dove necessario
+            let valoreFloat = match ? parseFloat(match[0]) : null;
 
-       client.on('message', (topicRx, message) => {
-           const msgStr = message.toString();
-           const topicLow = topicRx.toLowerCase();
+            if (valoreFloat === null || isNaN(valoreFloat)) {
+                log("Nessun numero valido.", "yellow");
+                return;
+            }
 
+            if (topicLow.includes("temp")) {
+                aggiornaUI("temp", valoreFloat.toFixed(1));
+            }
+            else if (topicLow.includes("hum") || topicLow.includes("umid")) {
+                aggiornaUI("hum", valoreFloat.toFixed(1));
+            }
+            else if (topicLow.includes("pres")) {
+                // La pressione è in hPa, di solito intera o con poche cifre decimali
+                aggiornaUI("pres", Math.round(valoreFloat));
+            }
+            // NUOVO BLOCCO PER L'ARIA/FUMO
+            else if (topicLow.includes("aria") || topicLow.includes("grezzo")) {
+                const valoreADC = Math.round(valoreFloat); // Il valore grezzo è intero
+                aggiornaUI("air", valoreADC);
 
-           log(`RICEVUTO [${topicRx}]: ${msgStr}`);
+                const card = document.querySelector('.air-card');
 
+                // LOGICA ALLARME FUMO/INQUINAMENTO (Regola questa soglia in base ai tuoi test)
+                const sogliaAllarme = 1500;
 
-           // Caso A: JSON
-           if (msgStr.includes("{")) {
-               try {
-                   const json = JSON.parse(msgStr);
-                   if (json.temp) aggiornaUI("temp", json.temp);
-                   if (json.hum) aggiornaUI("hum", json.hum);
-                   if (json.pres) aggiornaUI("pres", json.pres);
-                   log("JSON processato.", "lime");
-                   return;
-               } catch(e) {}
-           }
-
-
-           // Caso B: Numero
-           const match = msgStr.match(/-?\d+(\.\d+)?/);
-           let valoreFinale = match ? parseFloat(match[0]).toFixed(1) : null;
-
-
-           if (!valoreFinale) {
-               log("Nessun numero valido.", "warn");
-               return;
-           }
-
-
-           if (topicLow.includes("temp")) {
-               aggiornaUI("temp", valoreFinale);
-           }
-           else if (topicLow.includes("hum") || topicLow.includes("umid")) {
-               aggiornaUI("hum", valoreFinale);
-           }
-           else if (topicLow.includes("pres")) {
-               aggiornaUI("pres", Math.round(valoreFinale));
-           }
-           else {
-               log("Topic non riconosciuto.", "warn");
-           }
-       });
-   </script>
+                if (valoreADC > sogliaAllarme) {
+                    card.classList.add('alert');
+                    log(`ATTENZIONE! Livello di inquinamento alto (${valoreADC} ADC).`, "red");
+                } else {
+                    card.classList.remove('alert');
+                }
+            }
+            else {
+                log("Topic non riconosciuto.", "yellow");
+            }
+        });
+    </script>
 </body>
 </html>
